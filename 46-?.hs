@@ -180,3 +180,86 @@ errorCorrectingDecode xs =
 main :: IO() 
 main = do
   print $ errorCorrectingDecode $ corrupt (mkStdGen 111) 2 $ errorCorrectingEncode [False, True, True, False, True]
+
+
+-- 52 conjunctive normal form
+
+import Data.List (nub)
+
+data Formula
+  = Value Bool
+  | Variable String
+  | Complement Formula
+  | Disjoin [Formula]
+  | Conjoin [Formula]
+  deriving (Eq, Ord, Show)
+
+cleanup :: Formula -> Formula
+cleanup = deTaut . deDup . flatten
+
+deDup :: Formula -> Formula
+deDup (Disjoin xs) = (Disjoin (nub (map deDup xs))) -- ??? doesn't seem right, not recursive idk
+deDup (Conjoin xs) = (Conjoin (nub (map deDup xs))) -- ??? 
+deDup x            = x
+
+deTaut :: Formula -> Formula
+deTaut (Disjoin xs) 
+  | any (\x -> (Complement x) elem xs' || x == Value True) xs' = Value True
+  | otherwise = (Disjoin (filter (/= Value False) xs'))
+    where xs' = map deTaut xs  
+deTaut (Conjoin xs)
+  | any (\x -> Complement x elem xs' || x == Value False) xs' = Value False
+  | otherwise = (Conjoin (filter (/= Value True) xs'))
+    where xs' = map deTaut xs
+deTaut x = x
+
+flatten :: Formula -> Formula
+flatten (Conjoin xs) = (Conjoin (concatMap (unwrapConjoin . flatten) xs))
+flatten (Disjoin xs) = (Disjoin (concatMap (unwrapDisjoin . flatten) xs))
+flatten x            = x
+
+cartesian :: [[a]] -> [[a]]
+cartesian [] = [[]]
+cartesian (xs:xss) = [x : ys | x <- xs, ys <- cartesian xss]
+
+unwrapDisjoin :: Formula -> [Formula]
+unwrapDisjoin (Disjoin xs) = xs
+unwrapDisjoin x = [x]
+
+unwrapConjoin :: Formula -> [Formula]
+unwrapConjoin (Conjoin xs) = xs
+unwrapConjoin x = [x]
+  
+distribute :: Formula -> Formula
+distribute (Conjoin xs) = Conjoin (map distribute xs)
+distribute (Disjoin xs) = (Conjoin (map Disjoin combinations))
+  where
+    children = map distribute xs
+    conjunctLists = map unwrapConjoin children
+    combinations = cartesian conjunctLists
+distribute x = x
+
+nnf :: Formula -> Formula
+nnf (Complement (Value a))      = (Value (not a))
+nnf (Complement (Complement x)) = nnf x
+nnf (Complement (Disjoin xs))   = Conjoin (map (nnf . Complement) xs)
+nnf (Complement (Conjoin xs))   = Disjoin (map (nnf . Complement) xs)
+nnf (Disjoin xs)                = Disjoin (map nnf xs)
+nnf (Conjoin xs)                = Conjoin (map nnf xs)
+nnf x                           = x
+
+toConjunctiveNormalForm :: Formula -> Formula
+toConjunctiveNormalForm = pretty . cleanup . distribute . nnf
+
+pretty :: Formula -> Formula
+pretty (Conjoin xs) = Conjoin (map wrapDis xs)
+  where
+    wrapDis d@(Disjoin _) = d
+    wrapDis literal = (Disjoin [literal])
+    
+pretty d@(Disjoin _) = (Conjoin [d])
+pretty literal = (Conjoin [Disjoin [literal]])
+
+main :: IO() 
+main = do
+  print $ toConjunctiveNormalForm $ Complement $ Disjoin [Variable "X", Variable "Y"]
