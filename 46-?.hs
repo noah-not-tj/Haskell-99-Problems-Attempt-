@@ -142,7 +142,7 @@ main :: IO()
 main = do
   print $ huffman [('a',45),('b',13),('c',12),('d',16),('e',9),('f',5)] 
   
---50 politics 
+--51 politics 
 import System.Random 
 import Data.List (sortOn)
 
@@ -158,10 +158,25 @@ corrupt g num list =
   let (shuffled, _) = shuffleList [1..(length list)] g
       indexes = take num shuffled
       zipped = zip [1..(length list)] list
-      flipped = map (\(id, val) -> if (id `notElem` indexes) then (id, val) else (id, not val)) (zipped)
+      flipped = map (\(id, val) -> if (id notElem indexes) then (id, val) else (id, not val)) (zipped)
   in (map snd flipped)
+  
+errorCorrectingEncode :: [Bool] -> [Bool]
+errorCorrectingEncode = concatMap (replicate 3)
+
+group :: Int -> [Bool] -> [[Bool]]
+group _ [] = []
+group n xs = as : group n bs
+  where (as, bs) = splitAt n xs
+  
+check :: [Bool] -> Bool
+check (a:b:c:[]) = (a && b) || (b && c) || (a && c)
+
+errorCorrectingDecode :: [Bool] -> [Bool]
+errorCorrectingDecode xs =
+  let sorted = group 3 xs
+  in map check sorted
 
 main :: IO() 
 main = do
-  print $ corrupt (mkStdGen 111) 2 [False, True, True, False, True]
-
+  print $ errorCorrectingDecode $ corrupt (mkStdGen 111) 2 $ errorCorrectingEncode [False, True, True, False, True]
